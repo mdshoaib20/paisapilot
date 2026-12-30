@@ -1,0 +1,9 @@
+# keys
+key.txt
+gemini_key.txt
+.streamlit/secrets.toml
+# real YouTube data (and anything made from it)
+*.csv
+# local clutter
+__pycache__/
+*_old.py
