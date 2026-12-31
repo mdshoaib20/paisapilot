@@ -174,6 +174,29 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
+# ===== SMOOTH ENTRANCE TRANSITIONS (CSS only, to undo delete this block) =====
+st.markdown("""<style>
+@keyframes ppRise { from { opacity:0; translate:0 22px; } }
+@keyframes ppGrow { from { opacity:0; transform:scaleX(0); } }
+.title, .sub, .badge, .glass, [data-testid="stMetric"], .st-key-samples button, [data-testid="stAlert"] {
+  animation: ppRise .7s cubic-bezier(.22,1,.36,1) backwards;
+}
+.sub { animation-delay:.1s; }
+.glass { animation-delay:.15s; }
+[data-testid="stColumn"]:nth-child(2) [data-testid="stMetric"] { animation-delay:.1s; }
+[data-testid="stColumn"]:nth-child(3) [data-testid="stMetric"] { animation-delay:.2s; }
+.ribbon div { transform-origin:left; animation: ppGrow .8s cubic-bezier(.22,1,.36,1) backwards; }
+.card { animation: ppRise .7s cubic-bezier(.22,1,.36,1) backwards; }
+@supports (animation-timeline: view()) {
+  .card { animation: ppRise linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; }
+}
+.stButton button:active, .stFormSubmitButton button:active { scale:.95; }
+@media (prefers-reduced-motion: reduce) {
+  .title, .sub, .badge, .glass, .card, .ribbon div, [data-testid="stMetric"],
+  .st-key-samples button, [data-testid="stAlert"] { animation:none !important; }
+}
+</style>""", unsafe_allow_html=True)
+
 @st.cache_data
 def load(category):
     t = pd.read_csv("test_predictions.csv")
