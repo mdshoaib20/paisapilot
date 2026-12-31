@@ -7,3 +7,5 @@ gemini_key.txt
 # local clutter
 __pycache__/
 *_old.py
+
+model_*.txt
