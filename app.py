@@ -27,8 +27,9 @@ CATEGORIES = {
                 "Shakes": "shake|smoothie|शेक"}),
 }
 # words in the manager's goal that point to a category (first match wins)
-GOAL_WORDS = [("Drinks", r"drink|juice|beverage|soda|cola|coffee|\btea\b|chai"),
+GOAL_WORDS = [("Drinks", r"energy drink|soft drink|juice|soda|cola|coffee|\btea\b|chai"),
               ("Fitness", r"fitness|\bgym|workout|protein|yoga|supplement"),
+              ("Drinks", r"drink|beverage"),
               ("Food", r"food|restaurant|recipe|snack|biryani|cafe|sweets"),
               ("Skincare", r"skin|sunscreen|spf|face ?wash|serum|acne|moisturi|cream")]
 st.session_state.setdefault("category", "Skincare")
@@ -277,8 +278,7 @@ def eligible(excluded):
     if s.avoid:
         pool = pool[title_share(s.avoid).loc[pool.index] <= 0.10]
     topic = product_topic()
-    if topic:  # must have covered this product at least once
-        pool = pool[covered(topic).loc[pool.index] > 0]
+    pool = pool.assign(covered=covered(topic).loc[pool.index] > 0 if topic else True)
     if s.keywords:  # creators who have covered this product rank higher
         pool = pool.assign(score=pool.score * (1 + 5 * title_share(s.keywords).loc[pool.index]))
     return pool
@@ -286,11 +286,11 @@ def eligible(excluded):
 
 def pick(order, budget, excluded):
     spent, chosen = 0, []
-    for i, r in eligible(excluded).sort_values(order, ascending=False).iterrows():
+    for i, r in eligible(excluded).sort_values(["covered", order], ascending=False).iterrows():
         if r.price <= 0.2 * budget and spent + r.price <= budget:
             chosen.append(i)
             spent += r.price
-    return data.loc[chosen]
+    return data.loc[chosen].assign(covered=eligible(excluded).loc[chosen, "covered"])
 
 
 def with_stages(plan, budget):
@@ -326,9 +326,6 @@ def why_not(name):
         return f"{name} mostly titles videos in {r.language}, not {s.language}."
     if r.fit < MIN_FIT:
         return f"{name}: only {r.fit:.0%} of past titles are about {category.lower()}."
-    topic = product_topic()
-    if topic and covered(topic).loc[r.name] == 0:
-        return f"{name} has no earlier title about {topic.lower()}."
     if r.price > 0.2 * s.budget:
         return f"{name} costs ₹{r.price:,.0f} (simulated), above the 20% cap per creator."
     note = " Their like rate is unusual, so I marked them down." if r.flag else ""
@@ -738,6 +735,8 @@ with tab_a:
             notes = "Unusual like rate. Worth checking, not an accusation."
         elif category == "Skincare" and r.fit < 0.25:
             notes = "Skincare is a small part of this channel."
+        if not r.covered:
+            notes += f" No earlier title about {product_topic().lower()}; added to use more of the budget."
         columns[i % 2].markdown(
             f'<div class="card {"trial" if r.stage == "Trial" else ""}">'
             f'<span class="price">₹{r.price:,.0f}</span><b>{r.creator}</b><br>'
