@@ -44,6 +44,7 @@ simple word rules.
 | `python avg_v6.py` | Recent average baseline |
 | `python boot_v6.py` | Bootstrap interval, V6 against the baseline |
 | `python make_app_data.py` | Range coverage; our picks against the most-followed creators |
+| `python llm_test_v6.py` | V6 against a language model guess and both baselines (needs a Gemini key) |
 
 ## Results (20,340 videos, 140 creators; 2,491 test videos)
 Error is a "times" factor; lower is better.
@@ -56,7 +57,19 @@ Error is a "times" factor; lower is better.
 
 * The mean improvement over the median holds up in a bootstrap; the median improvement is not proven.
 * Range coverage (target 80%): skincare 82.2%, fitness 80.2%, food 74.5%, drinks 74.3%.
-* A language-model comparison was run only on our earlier skincare model, not on V6.
+
+### Language-model comparison
+Same 241 later videos from 122 creators for every method.
+
+| Method | Mean | Median |
+|---|---|---|
+| V6 | 2.825x | 2.185x |
+| Creator's recent median | 2.909x | 2.300x |
+| Language model guess | 3.079x | 2.401x |
+| Creator's recent average | 3.706x | 2.811x |
+
+V6 had the lowest error here, but it is **not clearly better than the language model**: the 95%
+range for the gap is -0.03 to +0.61, which includes zero.
 
 ## Limits
 * Creator prices are **simulated** (Rs 0.10 per subscriber, limited to Rs 5,000 to 2,00,000).
