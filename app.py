@@ -7,10 +7,33 @@ from ai import ask_gemini, digits, only_budget, rule_read
 
 st.set_page_config(page_title="PaisaPilot", page_icon="🎯", layout="wide")
 
-SKIN = "skin|sunscreen|spf|acne|face|serum|moistur|स्किन|त्वचा|चेहर|ତ୍ୱଚା|ମୁହଁ"
-TOPICS = {"Sunscreen": "sunscreen|spf|सनस्क्रीन", "Acne": "acne|pimple|पिंपल|मुहांस",
-          "Serums": "serum|niacinamide|vitamin c", "Moisturiser": "moistur|cream|क्रीम",
-          "Glow": "glow|bright|निखार"}
+# category -> (words that show a channel covers it, lowest share needed, topics)
+CATEGORIES = {
+    "Skincare": ("skin|sunscreen|spf|acne|face|serum|moistur|स्किन|त्वचा|चेहर|ତ୍ୱଚା|ମୁହଁ", 0.10,
+                 {"Sunscreen": "sunscreen|spf|सनस्क्रीन", "Acne": "acne|pimple|पिंपल|मुहांस",
+                  "Serums": "serum|niacinamide|vitamin c", "Moisturiser": "moistur|cream|क्रीम",
+                  "Glow": "glow|bright|निखार"}),
+    "Fitness": ("fitness|gym|workout|exercise|protein|yoga|muscle|fat loss|weight|फिटनेस|जिम", 0.0,
+                {"Gym": "gym|muscle|जिम", "Home workout": "home workout|exercise|व्यायाम",
+                 "Weight loss": "weight loss|fat loss|वजन", "Protein": "protein|whey|प्रोटीन",
+                 "Yoga": "yoga|योग"}),
+    "Food": ("food|recipe|restaurant|cook|eat|taste|thali|biryani|खाना|रेसिपी", 0.0,
+             {"Recipes": "recipe|cook|रेसिपी", "Street food": "street food|chaat",
+              "Restaurants": "restaurant|cafe|dhaba", "Biryani": "biryani|बिरयानी",
+              "Sweets": "sweet|dessert|cake|मिठाई"}),
+    "Drinks": ("drink|juice|tea|coffee|chai|shake|beverage|soda|cola|चाय|जूस", 0.0,
+               {"Energy drinks": "energy drink|red bull|sting", "Tea": r"\btea\b|chai|चाय",
+                "Coffee": "coffee|कॉफी", "Juice": "juice|जूस",
+                "Shakes": "shake|smoothie|शेक"}),
+}
+# words in the manager's goal that point to a category (first match wins)
+GOAL_WORDS = [("Drinks", r"drink|juice|beverage|soda|cola|coffee|\btea\b|chai"),
+              ("Fitness", r"fitness|\bgym|workout|protein|yoga|supplement"),
+              ("Food", r"food|restaurant|recipe|snack|biryani|cafe|sweets"),
+              ("Skincare", r"skin|sunscreen|spf|face ?wash|serum|acne|moisturi|cream")]
+st.session_state.setdefault("category", "Skincare")
+category = st.session_state.category
+SKIN, MIN_FIT, TOPICS = CATEGORIES[category]
 
 st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
@@ -94,10 +117,67 @@ h2,h3{color:#eef1ff!important}
 </style>""", unsafe_allow_html=True)
 
 
+# ===== PAISAPILOT MOTION (runs before the no-budget st.stop) =====
+st.markdown("""
+<style>
+@keyframes ppAurora {
+  0%,100% { background-position: 0% 50%, 100% 50%, 50% 100%; }
+  50% { background-position: 100% 15%, 0% 85%, 50% 0%; }
+}
+@keyframes ppStars {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 170px -380px, -260px 460px; }
+}
+@keyframes ppMascot {
+  0%,100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-7px) rotate(2deg); }
+}
+@keyframes ppPulse {
+  0%,100% { box-shadow: 0 0 12px #8b5cf677; }
+  50% { box-shadow: 0 0 28px #22d3ee99; }
+}
+@keyframes ppShine {
+  0%,55% { transform: translateX(-150%) skewX(-18deg); opacity: 0; }
+  65% { opacity: .35; }
+  85%,100% { transform: translateX(350%) skewX(-18deg); opacity: 0; }
+}
+.stApp {
+  background-image: radial-gradient(ellipse at 15% 20%, #7135c480, transparent 45%),
+    radial-gradient(ellipse at 85% 30%, #06b6d46b, transparent 42%),
+    radial-gradient(ellipse at 50% 90%, #6530bd66, transparent 45%) !important;
+  background-color: #070716 !important;
+  background-size: 180% 180% !important;
+  animation: ppAurora 16s ease-in-out infinite !important;
+}
+.stApp:before { animation: ppStars 35s linear infinite !important; }
+.guide img { animation: ppMascot 3s ease-in-out infinite; }
+.logo i { animation: ppPulse 3s ease-in-out infinite; }
+.st-key-samples button, .nav .cta, .st-key-send button {
+  position: relative; overflow: hidden;
+  transition: transform .25s ease, box-shadow .25s ease !important;
+}
+.st-key-samples button::after, .nav .cta::after, .st-key-send button::after {
+  content: ""; position: absolute; top: 0; left: 0; width: 30%; height: 100%;
+  pointer-events: none; background: linear-gradient(90deg, transparent, #ffffff66, transparent);
+  animation: ppShine 5s ease-in-out infinite;
+}
+.st-key-samples button:hover, .nav .cta:hover, .st-key-send button:hover {
+  transform: translateY(-5px); box-shadow: 0 0 25px #22d3ee66 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stApp, .stApp:before, .guide img, .logo i,
+  .st-key-samples button::after, .nav .cta::after, .st-key-send button::after {
+    animation: none !important;
+  }
+}
+</style>
+""", unsafe_allow_html=True)
+
 @st.cache_data
-def load():
+def load(category):
     t = pd.read_csv("test_predictions.csv")
     v = pd.read_csv("videos.csv")
+    t, v = t[t.category.str.lower() == category.lower()].copy(), v[v.category.str.lower() == category.lower()].copy()
     t["published"] = pd.to_datetime(t["published"], utc=True)
     v["published"] = pd.to_datetime(v["published"], utc=True)
     today = t["published"].min()  # the past date we treat as "today"
@@ -138,7 +218,7 @@ def load():
     return first, trends, rising, today
 
 
-data, trends, rising, today = load()
+data, trends, rising, today = load(category)
 s = st.session_state
 for key, value in {"budget": None, "excluded": [], "language": None,
                    "approved": False, "reveal": False, "reply": "",
@@ -159,8 +239,12 @@ def ai_read(text):
     return ask_gemini(text, get_key())
 
 
-@st.cache_data
 def title_share(words):
+    return creator_share(words, category)
+
+
+@st.cache_data
+def creator_share(words, category):
     """Share of each creator's earlier titles that mention any of the words."""
     v = pd.read_csv("videos.csv")
     v["published"] = pd.to_datetime(v["published"], utc=True)
@@ -170,16 +254,33 @@ def title_share(words):
                       for i, r in data.iterrows()}).fillna(0)
 
 
+def product_topic():
+    """The product topic named in the AI's words, if it is one we know."""
+    text = " ".join(s.keywords)
+    for name, words in TOPICS.items():
+        if re.search(words, text, re.I):
+            return name
+    return None
+
+
+def covered(topic):
+    """Share of each creator's earlier titles that are about this topic."""
+    return title_share(tuple(TOPICS[topic].split("|")))
+
+
 def eligible(excluded):
-    pool = data[(data.fit >= 0.10) & ~data.creator.isin(excluded)]
+    pool = data[(data.fit >= MIN_FIT) & ~data.creator.isin(excluded)]
     if s.language:
         pool = pool[pool.language == s.language]
     if s.get("no_flags"):
         pool = pool[~pool.flag]
     if s.avoid:
         pool = pool[title_share(s.avoid).loc[pool.index] <= 0.10]
+    topic = product_topic()
+    if topic:  # must have covered this product at least once
+        pool = pool[covered(topic).loc[pool.index] > 0]
     if s.keywords:  # creators who have covered this product rank higher
-        pool = pool.assign(score=pool.score * (1 + title_share(s.keywords).loc[pool.index]))
+        pool = pool.assign(score=pool.score * (1 + 5 * title_share(s.keywords).loc[pool.index]))
     return pool
 
 
@@ -217,14 +318,17 @@ def why_not(name):
         return "I don't have that creator."
     r = row.iloc[0]
     if name in set(pick("score", s.budget, s.excluded).creator):
-        return (f"{name} is in the plan: price ₹{r.price:,.0f} (simulated), 80% range "
-                f"{r.low:,.0f} to {r.high:,.0f} views, skincare in {r.fit:.0%} of past titles.")
+        return (f"{name} is in the plan: price ₹{r.price:,.0f} (simulated), likely range "
+                f"{r.low:,.0f} to {r.high:,.0f} views, {category.lower()} words in {r.fit:.0%} of past titles.")
     if name in s.excluded:
         return f"You removed {name}."
     if s.language and r.language != s.language:
         return f"{name} mostly titles videos in {r.language}, not {s.language}."
-    if r.fit < 0.10:
-        return f"{name}: only {r.fit:.0%} of past titles are about skincare."
+    if r.fit < MIN_FIT:
+        return f"{name}: only {r.fit:.0%} of past titles are about {category.lower()}."
+    topic = product_topic()
+    if topic and covered(topic).loc[r.name] == 0:
+        return f"{name} has no earlier title about {topic.lower()}."
     if r.price > 0.2 * s.budget:
         return f"{name} costs ₹{r.price:,.0f} (simulated), above the 20% cap per creator."
     note = " Their like rate is unusual, so I marked them down." if r.flag else ""
@@ -248,10 +352,10 @@ def handle(text):
             s.budget = budget
         note = ""
         if language:
-            count = (data[data.fit >= 0.10].language == language).sum()
+            count = (data[data.fit >= MIN_FIT].language == language).sum()
             s.language = language if count >= 3 else None
             note = (f" Using {count} {language} creators." if count >= 3 else
-                    f" I only have {count} {language} skincare creators, too few, so I used all.")
+                    f" I only have {count} {language} {category.lower()} creators, too few, so I used all.")
         if not s.budget:
             s.reply = "What is your budget?" + note
             return
@@ -328,13 +432,13 @@ def act(brief, text):
         s.approved = s.reveal = False
         audience = f" for {brief['audience']}" if brief["audience"] else ""
         s.reply += (f"  \nI read this as: {brief['product'] or 'your product'}{audience}. "
-                    f"Favouring titles about: {', '.join(s.keywords) or 'skincare'}. "
+                    f"Favouring titles about: {', '.join(s.keywords) or category.lower()}. "
                     f"Avoiding: {', '.join(s.avoid) or 'nothing'}.")
     else:
         s.reply = "I can plan a budget, explain a creator choice, remove a creator or approve the plan."
 
 
-st.markdown('<div class="nav"><span class="logo"><i></i>PaisaPilot</span><a href="#home" target="_self">Home</a><a href="#planner" target="_self">Budget Planner</a><a href="#insights" target="_self">Insights</a><a href="#about" target="_self">About</a><a class="cta" href="#planner" target="_self">Start Planning</a></div><div id="home"></div>', unsafe_allow_html=True)
+st.markdown('<div class="nav"><span class="logo"><i></i>PaisaPilot</span><a href="#home" target="_self">Home</a><a href="#planner" target="_self">Budget Planner</a><a href="#about" target="_self">About</a><a class="cta" href="#planner" target="_self">Start Planning</a></div><div id="home"></div>', unsafe_allow_html=True)
 
 st.html("""<script>
 (() => {
@@ -392,19 +496,20 @@ def paisa(mood="idle"):
         shoulder = (120 + 36 * side, 208)
         x, y = wrist
         d = -1 if up else 1
-        fingers = [(-13, 14), (-5, 22), (5, 22), (13, 15)]
-        hand = "".join(line((x + dx * .5, y + d * 6), (x + dx, y + d * fy), "#f7c149", 8.5) for dx, fy in fingers)
-        hand += line((x - side * 6, y + d * 2), (x - side * 19, y + d * 8), "#f7c149", 9)
-        hand += f'<ellipse cx="{x}" cy="{y + d * 4}" rx="13" ry="12" fill="#f7c149"/>'
+        fingers = [(-9, 19), (-1, 23), (8, 20)]
+        hand = f'<circle cx="{x}" cy="{y + d * 2}" r="10.5" fill="#d9f6fc"/>'
+        hand += "".join(line((x + dx * .4, y + d * 10), (x + dx, y + d * fy), "#ffd45e", 9) for dx, fy in fingers)
+        hand += line((x - side * 6, y + d * 8), (x - side * 15, y + d * 13), "#ffd45e", 9)
+        hand += f'<circle cx="{x}" cy="{y + d * 11}" r="11" fill="#ffd45e"/>'
         name = "r" if side > 0 else "l"
         return (f'<g class="s{name}" style="transform-origin:{shoulder[0]}px {shoulder[1]}px">{line(shoulder, elbow, "url(#t)", 21)}'
-                f'<g class="e{name}" style="transform-origin:{elbow[0]}px {elbow[1]}px">{line(elbow, wrist, "#f2b941", 13)}{hand}'
-                f'<circle cx="{elbow[0]}" cy="{elbow[1]}" r="10.5" fill="#1b8fae"/></g></g>'
+                f'<g class="e{name}" style="transform-origin:{elbow[0]}px {elbow[1]}px">{line(elbow, wrist, "url(#t)", 18)}{hand}'
+                f'</g></g>'
                 f'<circle cx="{shoulder[0]}" cy="{shoulder[1]}" r="13" fill="url(#t)"/>')
 
     down_l, down_r = ((60, 238), (64, 266), False), ((180, 238), (176, 266), False)
     up_l, up_r = ((42, 220), (26, 180), True), ((198, 220), (214, 180), True)
-    left, right = {"wave": (down_l, up_r), "idle": (down_l, down_r), "think": (down_l, ((188, 242), (150, 200), True)),
+    left, right = {"wave": (down_l, up_r), "idle": (down_l, down_r), "think": (down_l, ((188, 240), (146, 190), True)),
                    "happy": (up_l, up_r), "success": (up_l, up_r), "warn": (down_l, up_r)}[mood]
     move = {"wave": ".sr{animation:s 1.4s ease-in-out infinite}.er{animation:e 1.4s ease-in-out infinite}",
             "think": ".er{animation:t 1.8s ease-in-out infinite}",
@@ -420,14 +525,25 @@ def paisa(mood="idle"):
              "@keyframes t{50%{transform:rotate(6deg)}}@keyframes j{50%{transform:translateY(-10px)}}"
              ".d{animation:o 1.2s ease-in-out infinite}@keyframes o{50%{opacity:.25}}" + move +
              "@media(prefers-reduced-motion:reduce){*{animation:none!important}}")
-    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -6 256 312"><defs><linearGradient id="t" gradientUnits="userSpaceOnUse" x1="70" y1="190" x2="180" y2="285">'
+    face = PAISA_FACE.replace('fill="#f7c149"', 'fill="url(#gold)"').replace('fill="#fbd36a"', 'fill="url(#face)"').replace('fill="#1597a8"', 'fill="url(#iris)"').replace('fill="#fff"', 'fill="url(#white)"')
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -6 256 330"><defs>'
+           '<radialGradient id="gold" cx="28%" cy="20%" r="85%"><stop stop-color="#fff3ae"/><stop offset=".28" stop-color="#ffdb67"/><stop offset=".62" stop-color="#e9a323"/><stop offset="1" stop-color="#99500c"/></radialGradient>'
+           '<radialGradient id="face" cx="32%" cy="22%" r="85%"><stop stop-color="#fff7bd"/><stop offset=".38" stop-color="#ffe58b"/><stop offset=".75" stop-color="#f7c54b"/><stop offset="1" stop-color="#d98a1d"/></radialGradient>'
+           '<radialGradient id="iris" cx="30%" cy="25%" r="80%"><stop stop-color="#8ff8ff"/><stop offset=".55" stop-color="#18a7bb"/><stop offset="1" stop-color="#07516d"/></radialGradient>'
+           '<radialGradient id="white" cx="30%" cy="20%" r="85%"><stop stop-color="#fff"/><stop offset=".65" stop-color="#fff"/><stop offset="1" stop-color="#c5d8e4"/></radialGradient>'
+           '<linearGradient id="edge" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0a1"/><stop offset=".4" stop-color="#e6a82c"/><stop offset="1" stop-color="#97500d"/></linearGradient>'
+           '<linearGradient id="t" gradientUnits="userSpaceOnUse" x1="70" y1="190" x2="180" y2="285">'
            '<stop offset="0" stop-color="#36c5d8"/><stop offset="1" stop-color="#137a9c"/></linearGradient></defs>'
            f'<style>{style}</style><g class="all"><g class="body">'
-           '<path d="M100 270v22M140 270v22" stroke="#173057" stroke-width="18" stroke-linecap="round"/>'
-           '<path d="M84 206Q88 186 120 184Q152 186 156 206L150 272Q120 284 90 272Z" fill="url(#t)"/>'
-           f'<g transform="translate(10 0)">{PAISA_FACE}</g>'
-           '<path d="M100 188l20 16 20-16" fill="none" stroke="#8fe6f0" stroke-width="6" stroke-linecap="round"/>'
-           f'{arm(-1, *left)}{arm(1, *right)}</g></g>{extra}</svg>')
+           '<rect x="108" y="180" width="24" height="28" rx="9" fill="#e3a12c"/>'
+           f'<g transform="translate(10 0)"><circle cx="116" cy="105" r="90" fill="url(#edge)" stroke="#985512" stroke-width="4"/><circle cx="113" cy="103" r="88" fill="url(#edge)"/>{face}<path d="M43 73 A78 78 0 0 1 98 24" fill="none" stroke="#fff3b5" stroke-width="5" stroke-linecap="round" opacity=".75"/></g>'
+           '<g transform="translate(0 16)">'
+           '<path d="M94 262h52l-3 34h-18l-5-22-5 22H97z" fill="#1d2f5e"/>'
+           '<ellipse cx="103" cy="298" rx="15" ry="8" fill="#fff"/><ellipse cx="137" cy="298" rx="15" ry="8" fill="#fff"/>'
+           '<path d="M106 186Q84 190 81 210L90 264Q120 274 150 264L159 210Q156 190 134 186Q120 196 106 186Z" fill="url(#t)"/>'
+           '<path d="M106 185L120 198L108 207L98 190ZM134 185L120 198L132 207L142 190Z" fill="#eafcff" stroke="#8bd3e6" stroke-width="1.5" stroke-linejoin="round"/>'
+           '<path d="M120 200v64" stroke="#0f6583" stroke-width="2"/><g fill="#fff"><circle cx="120" cy="216" r="3"/><circle cx="120" cy="233" r="3"/><circle cx="120" cy="250" r="3"/></g>'
+           f'{arm(-1, *left)}{arm(1, *right)}</g></g></g>{extra}</svg>')
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
 
 
@@ -482,8 +598,25 @@ def use_sample(text):
     s.goal = text
 
 
+def change_category():
+    s.excluded, s.keywords, s.avoid, s.last = [], (), (), None
+    s.approved = s.reveal = False
+    s.reply = f"Now planning with {s.category.lower()} creators." if s.budget else ""
+
+
 def submit():
     s.pending = s.goal.strip() or None
+    text = s.pending or ""
+    # read the category from the goal; questions about a creator leave it alone
+    if re.search(r"why|remove|drop|bring back|creator[ _]?\d", text, re.I):
+        return
+    wanted = re.sub(r"(avoid|without|no|not)\s+\w+", "", text, flags=re.I)
+    for name, spot in GOAL_WORDS:
+        if re.search(spot, wanted, re.I):
+            if name != s.category:
+                s.category = name
+                change_category()
+            break
 
 
 def process(text, bar):
@@ -506,12 +639,14 @@ def process(text, bar):
 st.markdown('<div id="planner"></div>', unsafe_allow_html=True)
 st.subheader("Start with an example")
 guide("Hi! Tell me what you are launching and how much you can spend. Pick a card or type below, then press Send.")
-samples = [(":material/wb_sunny:", "College launch", "Sunscreen for college students, 10 lakh"),
-           (":material/translate:", "Hindi audience", "Face wash for Hindi audiences, 6 lakh"),
-           (":material/location_on:", "Regional reach", "Sunscreen for Odisha towns, 5 lakh")]
+samples = [(":material/face_retouching_natural:", "Skincare launch", "Sunscreen for college students, 10 lakh"),
+           (":material/fitness_center:", "Fitness brand", "Protein powder for gym beginners, 6 lakh"),
+           (":material/bolt:", "Energy drink", "Energy drink launch for young adults, 8 lakh"),
+           (":material/restaurant:", "Restaurant ad", "Promote a new restaurant in Bhubaneswar, 5 lakh")]
 with st.container(key="samples"):
-    for col, (icon, title, text) in zip(st.columns(3), samples):
+    for col, (icon, title, text) in zip(st.columns(4), samples):
         col.button(f"**{title}**\n\n{text}", icon=icon, on_click=use_sample, args=(text,), width="stretch")
+st.radio("Creator category", list(CATEGORIES), key="category", horizontal=True, on_change=change_category)
 with st.container(key="ask"):
     st.text_area("Your goal, budget or question", key="goal", placeholder="Describe your campaign, budget or goal...")
     slot = st.empty()
@@ -554,22 +689,16 @@ if number:
         st.info(why_not(name))
     elif len(found):
         r = found.iloc[0]
-        st.info(f"{name}: {r.language}, skincare in {r.fit:.0%} of past titles, 80% range {r.low:,.0f} to {r.high:,.0f} views.")
+        st.info(f"{name}: {r.language}, {category.lower()} words in {r.fit:.0%} of past titles, likely range {r.low:,.0f} to {r.high:,.0f} views.")
     else:
         st.info("I don't have that creator.")
 
-st.markdown('<div id="insights"></div>', unsafe_allow_html=True)
-st.subheader("Insights")
-guide("These show which skincare topics creators are talking about more (+) or less (-) lately.")
-for col, (topic, change) in zip(st.columns(len(trends)), trends.items()):
-    col.metric(topic, f"{change * 100:+.1f} pts")
-st.caption("Change in each topic's share of video titles: last 60 days against the 60 days before.")
 if s.reply:
     st.info(s.reply)
     if s.budget:
         mascot("happy", "Your plan is ready. Question it or change it any time.")
 if not s.budget:
-    st.markdown('<div id="about" class="glass"><b>About</b><p class="sub">Predictions come from a LightGBM model trained on past YouTube videos. Prices are simulated, and estimates can be wrong.</p></div>', unsafe_allow_html=True)
+    st.markdown('<div id="about" class="glass"><b>About</b><p class="sub">Predictions come from our CatBoost model (V6) trained on past YouTube videos; ranges come from its errors on later validation videos. Prices are simulated, and estimates can be wrong.</p></div>', unsafe_allow_html=True)
     st.stop()
 
 plan = with_stages(pick("score", s.budget, s.excluded), s.budget)
@@ -607,13 +736,13 @@ with tab_a:
             notes = "Agents disagree: on a rising topic, but the like rate is unusual. Score halved."
         elif r.flag:
             notes = "Unusual like rate. Worth checking, not an accusation."
-        elif r.fit < 0.25:
+        elif category == "Skincare" and r.fit < 0.25:
             notes = "Skincare is a small part of this channel."
         columns[i % 2].markdown(
             f'<div class="card {"trial" if r.stage == "Trial" else ""}">'
             f'<span class="price">₹{r.price:,.0f}</span><b>{r.creator}</b><br>'
-            f'<small>{r.stage}. {r.language}. Skincare in {r.fit:.0%} of past titles.</small><br>'
-            f'80% range: {r.low:,.0f} to {r.high:,.0f} views<br>'
+            f'<small>{r.stage}. {r.language}. {category} words in {r.fit:.0%} of past titles.</small><br>'
+            f'likely range: {r.low:,.0f} to {r.high:,.0f} views<br>'
             f'<span class="warn">{notes}</span></div>', unsafe_allow_html=True)
 with tab_b:
     guide("A stress test asks: what if your biggest creator says no? I show what you lose and who steps in.")
@@ -643,4 +772,4 @@ with tab_c:
         st.caption("View counts were collected later, not on the planning date. One video per creator.")
 
 
-st.markdown('<div id="about" class="glass"><b>About</b><p class="sub">Predictions come from a LightGBM model trained on past YouTube videos. Prices are simulated, and estimates can be wrong.</p></div>', unsafe_allow_html=True)
+st.markdown('<div id="about" class="glass"><b>About</b><p class="sub">Predictions come from our CatBoost model (V6) trained on past YouTube videos; ranges come from its errors on later validation videos. Prices are simulated, and estimates can be wrong.</p></div>', unsafe_allow_html=True)
