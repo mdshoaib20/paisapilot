@@ -7,6 +7,153 @@ from ai import ask_gemini, digits, only_budget, rule_read
 
 st.set_page_config(page_title="PaisaPilot", page_icon="🎯", layout="wide")
 
+# ===== PaisaPilot neon cursor (desktop only) =====
+# Native cursor stays available until the custom cursor is ready.
+st.html("""<style>
+@media (hover: hover) and (pointer: fine) {
+  html.pp-orb-active, html.pp-orb-active * { cursor: none !important; }
+}
+#pp-orb, .pp-orb-trail {
+  position: fixed; top: 0; left: 0; pointer-events: none !important;
+  z-index: 2147483647; border-radius: 50%; will-change: transform, opacity;
+}
+#pp-orb {
+  width: 20px; height: 20px; opacity: 0;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #b9f8ff 15%, #8b5cf6 43%, #5930e8 66%, #22d3ee 85%);
+  border: 1px solid #a5f3fc;
+  box-shadow: 0 0 7px #67e8f9, 0 0 19px #8b5cf6, 0 0 30px #6366f177;
+}
+.pp-orb-trail {
+  width: 12px; height: 12px; opacity: 0;
+  background: radial-gradient(circle, #a5f3fc, #8b5cf6 48%, transparent 75%);
+}
+@media (prefers-reduced-motion: reduce) { .pp-orb-trail { display: none; } }
+</style>""")
+st.html("""<script>
+(() => {
+  if (window.__ppOrbInstalled || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  window.__ppOrbInstalled = true;
+  const root = document.documentElement;
+  const orb = document.createElement('div');
+  orb.id = 'pp-orb'; orb.setAttribute('aria-hidden', 'true'); document.body.appendChild(orb);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const trail = [];
+  if (!calm) for (let i = 0; i < 7; i++) {
+    const el = document.createElement('div'); el.className = 'pp-orb-trail';
+    el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el);
+    trail.push({el, x: 0, y: 0});
+  }
+  let x = 0, y = 0, px = 0, py = 0, speed = 0, angle = 0, last = 0;
+  let visible = false, down = false, frame = 0;
+  function hide() {
+    visible = false; down = false; root.classList.remove('pp-orb-active');
+    orb.style.opacity = '0'; trail.forEach(t => t.el.style.opacity = '0');
+  }
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    const now = performance.now();
+    if (!visible) {
+      px = x = e.clientX; py = y = e.clientY;
+      trail.forEach(t => { t.x = x; t.y = y; });
+      speed = 0; visible = true;
+    } else {
+      const dx = e.clientX - x, dy = e.clientY - y;
+      const dt = Math.max(8, now - last);
+      speed = Math.min(1, Math.hypot(dx, dy) / dt / 2.2);
+      if (dx || dy) angle = Math.atan2(dy, dx) * 180 / Math.PI;
+      x = e.clientX; y = e.clientY;
+    }
+    last = now; root.classList.add('pp-orb-active');
+    if (!frame) frame = requestAnimationFrame(tick);
+  }, {passive:true, capture:true});
+  function tick(now) {
+    frame = 0; if (!visible) return;
+    if (now - last > 40) speed *= .86;
+    const ease = calm ? 1 : .48;
+    px += (x - px) * ease; py += (y - py) * ease;
+    const stretch = calm ? 0 : speed;
+    const scale = down ? .8 : 1;
+    orb.style.opacity = '1';
+    orb.style.transform = `translate(${px}px,${py}px) translate(-50%,-50%) rotate(${angle}deg) scale(${(1 + stretch * 1.15) * scale},${(1 - stretch * .30) * scale})`;
+    let tx = px, ty = py;
+    trail.forEach((t, i) => {
+      t.x += (tx - t.x) * .38; t.y += (ty - t.y) * .38;
+      const a = (1 - i / trail.length) * stretch;
+      t.el.style.opacity = String(a * .55);
+      t.el.style.transform = `translate(${t.x}px,${t.y}px) translate(-50%,-50%) scale(${.45 + a * .9})`;
+      tx = t.x; ty = t.y;
+    });
+    frame = requestAnimationFrame(tick);
+  }
+  document.addEventListener('pointerdown', () => { down = true; }, true);
+  document.addEventListener('pointerup', () => { down = false; }, true);
+  document.documentElement.addEventListener('pointerleave', hide);
+  window.addEventListener('blur', hide);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); });
+})();
+</script>""", unsafe_allow_javascript=True)
+
+
+# ===== PAISAPILOT: VELOCITY-RESPONSIVE CURSOR =====
+# Decorative only; no changes to predictions, data, or controls.
+import streamlit.components.v1 as components
+
+components.html(r"""
+<script>
+(() => {
+  const doc = window.parent.document;
+  const win = window.parent;
+  if (!win.matchMedia('(pointer: fine)').matches ||
+      win.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (win.__paisaCursorCleanup) win.__paisaCursorCleanup();
+  const dot = doc.createElement('div');
+  dot.id = 'paisa-motion-cursor';
+  dot.setAttribute('aria-hidden', 'true');
+  dot.style.cssText = `position:fixed;left:0;top:0;width:34px;height:34px;
+    border:1.5px solid #a78bfa;border-radius:50%;pointer-events:none;
+    z-index:2147483647;opacity:0;box-sizing:border-box;
+    box-shadow:0 0 14px #8b5cf688,inset 0 0 8px #22d3ee44;
+    will-change:transform;`;
+  const core = doc.createElement('span');
+  core.style.cssText = `position:absolute;left:50%;top:50%;width:9px;height:9px;
+    transform:translate(-50%,-50%);border-radius:50%;background:#22d3ee;
+    box-shadow:0 0 9px #22d3ee,0 0 15px #8b5cf6;`;
+  dot.appendChild(core); doc.body.appendChild(dot);
+  let x=0,y=0,tx=0,ty=0,stretch=0,angle=0,lastX=0,lastY=0,lastT=0;
+  let visible=false, frame=0;
+  function move(e) {
+    const now=win.performance.now();
+    if (!visible) { x=e.clientX; y=e.clientY; lastX=x; lastY=y; lastT=now; }
+    const dx=e.clientX-lastX, dy=e.clientY-lastY;
+    const speed=Math.hypot(dx,dy)/Math.max(8,now-lastT);
+    stretch=Math.min(0.85,Math.max(stretch,speed*0.24));
+    if (Math.abs(dx)+Math.abs(dy)>1) angle=Math.atan2(dy,dx)*180/Math.PI;
+    tx=e.clientX; ty=e.clientY; lastX=tx; lastY=ty; lastT=now;
+    visible=true; dot.style.opacity='1';
+  }
+  function hide() { visible=false; dot.style.opacity='0'; }
+  function tick() {
+    if (visible) {
+      x+=(tx-x)*0.23; y+=(ty-y)*0.23; stretch*=0.88;
+      dot.style.transform=`translate3d(${x}px,${y}px,0) translate(-50%,-50%) rotate(${angle}deg) scale(${1+stretch},${1-stretch*0.35})`;
+    }
+    frame=win.requestAnimationFrame(tick);
+  }
+  doc.addEventListener('mousemove',move,{passive:true});
+  doc.documentElement.addEventListener('mouseleave',hide);
+  win.addEventListener('blur',hide);
+  frame=win.requestAnimationFrame(tick);
+  win.__paisaCursorCleanup=()=>{
+    win.cancelAnimationFrame(frame); doc.removeEventListener('mousemove',move);
+    doc.documentElement.removeEventListener('mouseleave',hide);
+    win.removeEventListener('blur',hide); dot.remove();
+  };
+})();
+</script>
+""", height=0, scrolling=False)
+# ===== END CURSOR =====
+
+
 # category -> (words that show a channel covers it, lowest share needed, topics)
 CATEGORIES = {
     "Skincare": ("skin|sunscreen|spf|acne|face|serum|moistur|स्किन|त्वचा|चेहर|ତ୍ୱଚା|ମୁହଁ", 0.10,
@@ -196,6 +343,97 @@ st.markdown("""<style>
   .st-key-samples button, [data-testid="stAlert"] { animation:none !important; }
 }
 </style>""", unsafe_allow_html=True)
+
+# ===== COLOUR THEME (delete this block to undo) =====
+st.html("""<style>
+html { --bg:#790B13; --bg2:#4d060c; --text:#FFF0DC; --soft:#f1d9c4;
+       --accent:#FFF0DC; --on:#790B13; --panel:#fff0dc14; --line:#fff0dc44; }
+html.pp-light { --bg:#E5E8CE; --bg2:#d5dbbb; --text:#243522; --soft:#43563f;
+       --accent:#46603f; --on:#f6f8e8; --panel:#78957524; --line:#78957588; }
+html.pp-light, html.pp-light img { filter:none!important; }
+
+html body .stApp { background-color:var(--bg)!important;
+  background-image:radial-gradient(ellipse at 15% 20%,var(--bg2),transparent 45%),
+   radial-gradient(ellipse at 85% 30%,var(--panel),transparent 42%),
+   radial-gradient(ellipse at 50% 90%,var(--bg2),transparent 45%)!important; }
+html body .stApp::before { background-image:radial-gradient(var(--line) 1px,transparent 1.5px),
+   radial-gradient(var(--line) 1px,transparent 1.5px)!important; }
+
+html body .stApp, html body .stApp :is(p,h1,h2,h3,label,li,b),
+html body [role="dialog"] :is(p,h2,b), html body [data-testid="stPopoverBody"] p,
+html body [data-testid="stMetric"] * { color:var(--text)!important; }
+html body :is(.sub,.row,.card small,.warn,.nav a,.st-key-side a,[data-testid="stCaptionContainer"] p) { color:var(--soft)!important; }
+html body :is(.price,.say b,.row b) { color:var(--accent)!important; }
+html body .title span { background:none!important; color:var(--accent)!important; opacity:.85; }
+html body .badge { border-color:var(--accent)!important; color:var(--accent)!important; box-shadow:none!important; }
+
+html body :is(.glass,.card,.say,.nav,.chip,[data-testid="stMetric"],.st-key-ask,.st-key-samples button,
+  [data-testid="stAlert"],[data-testid="stExpander"]) {
+  background:var(--panel)!important; border-color:var(--line)!important; }
+html body [data-testid="stAlert"] * { background-color:transparent!important; }
+html body .card { border-left-color:var(--accent)!important; }
+html body .card.trial { border-left-color:#789575!important; }
+html body .say::before { background:var(--bg)!important; border-color:var(--line)!important; }
+html body .donut div { background:var(--bg)!important; }
+
+html body :is(.stTextArea textarea,.stTextInput input) { background:var(--bg2)!important; color:var(--text)!important; }
+html body :is(.st-key-side,[role="dialog"],[data-testid="stPopoverBody"],#pp-menu,#pp-theme) {
+  background:var(--bg2)!important; color:var(--text)!important; border-color:var(--line)!important; }
+html body .stButton button { background:var(--panel)!important; border-color:var(--line)!important; }
+html body :is(.nav .cta,.st-key-send button,.fx-pill) { background:var(--accent)!important; box-shadow:none; }
+html body .stApp :is(.nav .cta,.st-key-send button,.st-key-send button p,[role="tab"][aria-selected="true"] *) { color:var(--on)!important; }
+html body .logo i { background:conic-gradient(var(--accent),#789575,var(--accent))!important; }
+</style>""")
+
+# ===== COLOUR MIX (delete this block to undo) =====
+st.html("""<style>
+html { --card:#FFF0DC; --ink:#790B13; --c1:#790B13; --c2:#d9534f; --c3:#e0a100; --c4:#789575; --c5:#d98c6a; }
+html.pp-light { --card:#46603f; --ink:#f6f8e8; --c1:#E5E8CE; --c2:#b7cc8f; --c3:#e0b040; --c4:#f0c9a0; --c5:#8fbf9f; }
+html body .stApp :is(.glass,.card,.st-key-samples button,[data-testid="stMetric"]) {
+  background:var(--card)!important; border-color:var(--card)!important; }
+html body .stApp :is(.glass,.card,.st-key-samples button,[data-testid="stMetric"]) *:not([style*="color:"]) {
+  color:var(--ink)!important; }
+html body .stApp .glass .donut div { background:var(--card)!important; }
+html body .stApp .glass .chip { background:#78957533!important; border-color:#78957577!important; }
+html body .stApp .card { border-left:6px solid var(--c3)!important; }
+html body .stApp .card.trial { border-left-color:var(--c4)!important; }
+html body .stApp [data-testid="stCaptionContainer"] { opacity:1!important; }
+</style>""")
+
+
+# ===== READABILITY & TYPOGRAPHY =====
+# Separate font families for display, interface and numeric information.
+st.html("""<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+html body .stApp {font-family:'DM Sans',Arial,sans-serif!important;}
+html body .stApp :is(p,label,li,textarea,input,button,select),
+html body [role="dialog"] :is(p,button,input,textarea),
+html body [data-testid="stPopoverBody"] :is(p,button) {font-family:'DM Sans',Arial,sans-serif!important;}
+html body .stApp :is(.title,.logo,h1,h2,h3),
+html body [role="dialog"] :is(h1,h2,h3) {font-family:'Space Grotesk',Arial,sans-serif!important;}
+html body .stApp :is(.price,.row b,[data-testid="stMetricValue"]),
+html body .stApp .donut {font-family:'IBM Plex Mono',Consolas,monospace!important;}
+/* Opaque navigation prevents content showing through the links. */
+html body .stApp .nav {
+ background:#fff0dc!important; border:1px solid #d6bca8!important;
+ backdrop-filter:none!important; -webkit-backdrop-filter:none!important;
+ box-shadow:0 8px 24px #0003!important; gap:clamp(10px,2vw,26px)!important;
+}
+html.pp-light body .stApp .nav {background:#46603f!important;border-color:#789575!important;}
+html body .stApp .nav :is(a,.logo) {color:#790b13!important;font-size:1.12rem!important;font-weight:700!important;opacity:1!important;}
+html.pp-light body .stApp .nav :is(a,.logo) {color:#f6f8e8!important;}
+html body .stApp .nav a.cta {background:#790b13!important;color:#fff0dc!important;padding:10px 18px!important;}
+html.pp-light body .stApp .nav a.cta {background:#f6f8e8!important;color:#243522!important;}
+html body .stApp .nav a:hover {text-decoration:underline!important;}
+html body .stApp :is(.say,.sub,.card,.glass,.st-key-samples button,.st-key-ask) {font-size:1.05rem!important;line-height:1.55!important;}
+html body .stApp :is(.say,.sub,.card,.glass,.st-key-samples button,.st-key-ask) :is(p,li,label,small) {font-size:1rem!important;line-height:1.55!important;}
+html body .stApp .st-key-samples button {min-height:92px!important;}
+html body .stApp .st-key-samples button p {font-weight:600!important;}
+html body .stApp .stTextArea textarea, html body .stApp .stTextInput input {font-size:1.08rem!important;line-height:1.5!important;}
+html body .stApp :is(.badge,.row,.warn,[data-testid="stCaptionContainer"] p) {font-size:.95rem!important;}
+html body [role="dialog"] :is(p,label,button),html body [data-testid="stPopoverBody"] :is(p,label,button) {font-size:1rem!important;}
+@media(max-width:700px){html body .stApp .nav {gap:10px!important;} html body .stApp .nav :is(a,.logo){font-size:.95rem!important;}}
+</style>""")
 
 @st.cache_data
 def load(category):
@@ -458,7 +696,40 @@ def act(brief, text):
         s.reply = "I can plan a budget, explain a creator choice, remove a creator or approve the plan."
 
 
-st.markdown('<div class="nav"><span class="logo"><i></i>PaisaPilot</span><a href="#home" target="_self">Home</a><a href="#planner" target="_self">Budget Planner</a><a href="#about" target="_self">About</a><a class="cta" href="#planner" target="_self">Start Planning</a></div><div id="home"></div>', unsafe_allow_html=True)
+# ===== Persistent glass sidebar: actual navigation element =====
+st.html("""<style>
+[data-testid="stElementContainer"]:has(.nav) {
+ position:fixed!important; left:20px!important; top:50%!important; bottom:auto!important; right:auto!important;
+ transform:translateY(-50%)!important; width:232px!important; height:auto!important; z-index:99990!important;
+ margin:0!important; padding:0!important; overflow:visible!important;
+}
+html body .stApp .nav {
+ display:flex!important; flex-direction:column!important; align-items:stretch!important; gap:8px!important;
+ box-sizing:border-box!important; width:232px!important; padding:18px 12px!important; border-radius:24px!important;
+ background:rgba(65,12,25,.72)!important; border:1px solid rgba(255,235,220,.45)!important;
+ backdrop-filter:blur(24px) saturate(150%)!important; -webkit-backdrop-filter:blur(24px) saturate(150%)!important;
+ box-shadow:0 12px 36px #0004,inset 0 1px 1px #fff5!important;
+}
+html.pp-light body .stApp .nav {background:rgba(43,65,39,.72)!important;}
+html body .stApp .nav .logo {display:flex!important; align-items:center!important; gap:10px!important; margin:0!important; padding:8px 10px 16px!important; border-bottom:1px solid #ffffff55; font:700 26px/1.3 'Space Grotesk',Arial,sans-serif!important; color:#fff8ef!important;}
+html body .stApp .nav a {display:flex!important; align-items:center!important; gap:12px!important; padding:12px 10px!important; border-radius:12px!important; color:#fff8ef!important; font:600 22px/1.35 'DM Sans',Arial,sans-serif!important; text-decoration:none!important; opacity:1!important; text-shadow:0 1px 3px #0009!important;}
+html body .stApp .nav a:hover,html body .stApp .nav a:focus-visible {background:#ffffff30!important;}
+html body .stApp .nav a.cta {background:#ffffff25!important; border:1px solid #ffffff66!important; color:#fff8ef!important; box-shadow:none!important;}
+html body .stApp .nav .nav-icon {display:inline!important; font-size:24px!important;}
+html body .stApp :is(.sub,.say,.card,.glass,.st-key-samples button,.st-key-ask),
+html body .stApp :is(.sub,.say,.card,.glass,.st-key-samples button,.st-key-ask) :is(p,li,label,small) {font-size:22px!important; line-height:1.55!important;}
+html body .stApp .stTextArea textarea,html body .stApp .stTextInput input {font-size:24px!important; line-height:1.5!important;}
+@media(min-width:901px) {html body .stApp .block-container {box-sizing:border-box!important; max-width:none!important; padding-left:270px!important; padding-right:32px!important;}}
+@media(max-width:900px) {
+ [data-testid="stElementContainer"]:has(.nav) {top:auto!important; bottom:12px!important; left:50%!important; transform:translateX(-50%)!important; width:max-content!important; max-width:96vw!important;}
+ html body .stApp .nav {width:auto!important; flex-direction:row!important; padding:6px!important; gap:3px!important;}
+ html body .stApp .nav .logo,html body .stApp .nav a span:not(.nav-icon) {display:none!important;}
+ html body .stApp .nav a {padding:10px!important;}
+ html body .stApp .block-container {padding-bottom:100px!important;}
+}
+</style>""")
+
+st.markdown('<div class="nav" role="navigation" aria-label="Main navigation"><span class="logo"><i></i>PaisaPilot</span><a href="#home" target="_self"><span class="nav-icon">⌂</span><span>Home</span></a><a href="#planner" target="_self"><span class="nav-icon">▤</span><span>Budget Planner</span></a><a href="#about" target="_self"><span class="nav-icon">ⓘ</span><span>About</span></a><a class="cta" href="#planner" target="_self"><span class="nav-icon">↗</span><span>Start Planning</span></a></div><div id="home"></div>', unsafe_allow_html=True)
 
 st.html("""<script>
 (() => {
@@ -470,15 +741,15 @@ st.html("""<script>
    if (!p) { p = document.createElement('span'); p.className = 'fx-pill'; list.appendChild(p); }
    const w = tab.offsetWidth + 'px', t = 'translateX(' + tab.offsetLeft + 'px)';
    if (p.style.width !== w) p.style.width = w;
-   if (p.style.transform !== t) p.style.transform = t;
+   if (p.style.transform !== t) {
+     p.style.transform = t;
+     p.animate([{scale: '1 1'}, {scale: '1.35 .72'}, {scale: '.92 1.08'}, {scale: '1 1'}], {duration: 600, easing: 'ease-out'});
+   }
  });
  new MutationObserver(pill).observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected']});
  pill();
  let origin = null;
  document.addEventListener('click', e => {
-   const toggle = e.target.closest('[data-testid="stCheckbox"] label, [data-testid="stToggle"] label');
-   if (toggle && !calm && toggle.firstElementChild) toggle.firstElementChild.animate(
-     [{transform: 'scale(1,1)'}, {transform: 'scale(1.3,.7)'}, {transform: 'scale(.9,1.12)'}, {transform: 'scale(1,1)'}], {duration: 380});
    const trigger = e.target.closest('[data-testid="stPopover"] button');
    if (!trigger || calm) return;
    origin = trigger.getBoundingClientRect();
@@ -503,6 +774,111 @@ st.html("""<script>
 })();
 </script>""", unsafe_allow_javascript=True)
 
+
+# ===== 3 EFFECTS: glass top bar, theme wipe, dot trail (to undo delete this block) =====
+st.html("""<style>
+[data-testid="stElementContainer"]:has(.nav){position:sticky;top:3.75rem;z-index:999}
+.nav{background:linear-gradient(135deg,#ffffff2b,#ffffff0a 45%,#22d3ee1f)!important;
+ backdrop-filter:blur(14px) saturate(220%) brightness(1.15)!important;-webkit-backdrop-filter:blur(14px) saturate(220%) brightness(1.15)!important;
+ box-shadow:inset 0 1px 1px #ffffffaa,inset 0 -1px 1px #ffffff44,inset 0 0 22px #a5f3fc22,0 14px 34px #00000066!important}
+html.pp-light{filter:none!important}
+html.pp-light img{filter:none!important}
+#pp-theme{position:fixed;left:18px;bottom:18px;z-index:1000001;width:46px;height:46px;border-radius:50%;cursor:pointer;
+ border:1px solid #ffffff55;background:#1b1f45cc;color:#fff;font-size:20px}
+.st-key-fxtabs .fx-pill{transition:transform .55s cubic-bezier(.3,1.35,.5,1),width .55s!important}
+.st-key-fxtabs .react-aria-SelectionIndicator{display:none!important}
+#pp-dots{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:1000000}
+.donut{position:relative;isolation:isolate;background:none!important}
+.donut::before{content:"";position:absolute;inset:0;border-radius:50%;z-index:-1;background:var(--slices);
+ -webkit-mask:conic-gradient(#000 var(--sweep),#0000 0);mask:conic-gradient(#000 var(--sweep),#0000 0);
+ transition:scale .35s cubic-bezier(.3,1.6,.5,1)}
+.donut:hover::before{scale:1.07}
+.donut.go0::before{animation:ppSweep0 1.5s cubic-bezier(.45,.05,.2,1) both}
+.donut.go1::before{animation:ppSweep1 1.5s cubic-bezier(.45,.05,.2,1) both}
+@keyframes ppSweep0{from{--sweep:0deg;scale:.72;rotate:-35deg}75%{scale:1.06}}
+@keyframes ppSweep1{from{--sweep:0deg;scale:.72;rotate:-35deg}75%{scale:1.06}}
+#pp-menu{position:fixed;left:16px;top:14px;z-index:1000002;width:44px;height:44px;border-radius:14px;border:1px solid #ffffff55;
+ background:#1b1f45dd;color:#fff;font-size:20px}
+.st-key-side{position:fixed!important;left:16px;top:70px;bottom:76px;width:290px!important;z-index:1000001;overflow-y:auto;
+ flex-wrap:nowrap!important;padding:18px;border-radius:24px;border:1px solid #ffffff33;
+ background:linear-gradient(160deg,#2a2468f2,#0d1430f5);backdrop-filter:blur(20px);
+ box-shadow:inset 0 1px 1px #ffffff66,0 24px 60px #000000aa;
+ transform:translateX(-125%);visibility:hidden;transition:transform .55s cubic-bezier(.3,1.25,.5,1),visibility .55s}
+html.pp-side .st-key-side{transform:none;visibility:visible;animation:ppHover 6s ease-in-out infinite}
+@keyframes ppHover{50%{translate:0 -7px}}
+.st-key-side .stButton button{justify-content:flex-start;text-align:left;border-radius:14px;width:100%}
+.st-key-side a{display:block;padding:6px 0;color:#c3caf0!important;text-decoration:none!important}
+.st-key-side a:hover{color:#67e8f9!important}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+</style>""")
+
+st.html("""<script>
+(() => {
+  if (window.__pp6) return; window.__pp6 = true;
+ let jumped = '0';
+ new MutationObserver(() => {
+   const mark = document.getElementById('pp-result');
+   if (!mark || mark.dataset.n === jumped) return;
+   jumped = mark.dataset.n;
+   setTimeout(() => mark.scrollIntoView({behavior: 'smooth', block: 'start'}), 250);
+ }).observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['data-n']});
+ try { CSS.registerProperty({name: '--sweep', syntax: '\\u003Cangle>', inherits: false, initialValue: '360deg'}); } catch (e) {}
+ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const root = document.documentElement;
+ const btn = document.createElement('button');
+ btn.id = 'pp-theme'; btn.textContent = '\u25D0'; btn.title = 'Light or dark mode';
+ btn.setAttribute('aria-label', btn.title);
+ document.body.appendChild(btn);
+ btn.onclick = () => {
+   const flip = () => root.classList.toggle('pp-light');
+   if (!document.startViewTransition) { flip(); return; }
+   const r = btn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+   const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+   document.startViewTransition(flip).ready.then(() => root.animate(
+     {clipPath: ['circle(0px at ' + x + 'px ' + y + 'px)', 'circle(' + far + 'px at ' + x + 'px ' + y + 'px)']},
+     {duration: 700, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)'}));
+ };
+ document.addEventListener('change', e => {
+   const box = e.target.closest('.st-key-no_flags');
+   if (!box) return;
+   const knob = box.querySelector('label > div') || box.querySelector('label');
+   if (knob) knob.animate(
+     [{transform: 'scale(1,1)'}, {transform: 'scale(1.45,.6)'}, {transform: 'scale(.8,1.25)'}, {transform: 'scale(1.1,.92)'}, {transform: 'scale(1,1)'}],
+     {duration: 520, easing: 'ease-out'});
+ }, true);
+ const menu = document.createElement('button');
+ menu.id = 'pp-menu'; menu.textContent = '\u2630'; menu.title = 'Recent searches';
+ menu.setAttribute('aria-label', menu.title);
+ document.body.appendChild(menu);
+ menu.onclick = () => { const open = root.classList.toggle('pp-side'); menu.textContent = open ? '\u2715' : '\u2630'; };
+ addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('pp-side')) menu.click(); });
+
+ if (!matchMedia('(pointer: fine)').matches) return;
+ const c = document.createElement('canvas'); c.id = 'pp-dots'; document.body.appendChild(c);
+ const g = c.getContext('2d'), LIFE = 450;
+ let dots = [], running = false;
+ const size = () => { c.width = innerWidth; c.height = innerHeight; };
+ size(); addEventListener('resize', size);
+ const draw = () => {
+   const now = performance.now();
+   g.clearRect(0, 0, c.width, c.height);
+   dots = dots.filter(d => now - d.t < LIFE);
+   for (const d of dots) {
+     const k = 1 - (now - d.t) / LIFE;
+     g.fillStyle = 'rgba(103,232,249,' + (0.8 * k) + ')';
+     g.beginPath(); g.arc(d.x, d.y, 1 + 4 * k, 0, 7); g.fill();
+   }
+   running = dots.length > 0;
+   if (running) requestAnimationFrame(draw);
+ };
+ addEventListener('mousemove', e => {
+   dots.push({x: e.clientX, y: e.clientY, t: performance.now()});
+   if (!running) { running = true; requestAnimationFrame(draw); }
+ });
+})();
+</script>""", unsafe_allow_javascript=True)
+from ui_fix import apply_ui_fix
+apply_ui_fix()
 
 PAISA_FACE = """<circle cx="22" cy="108" r="13" fill="#e8a735"/><circle cx="198" cy="108" r="13" fill="#e8a735"/><circle cx="110" cy="100" r="90" fill="#f7c149" stroke="#b9761d" stroke-width="5"/><circle cx="110" cy="100" r="75" fill="#fbd36a" stroke="#d2902a" stroke-width="4"/><path d="M97 28h28M97 39h28M97 28h8q13 0 13 11t-18 12h-3l21 20" fill="none" stroke="#a8641a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(-10 0)"><g class="eye"><ellipse cx="90" cy="108" rx="19" ry="22" fill="#fff" stroke="#a8641a" stroke-width="3"/><circle cx="90" cy="111" r="13" fill="#1597a8"/><circle cx="90" cy="111" r="7" fill="#08243f"/><circle cx="85" cy="104" r="5" fill="#fff"/></g><g class="eye"><ellipse cx="150" cy="108" rx="19" ry="22" fill="#fff" stroke="#a8641a" stroke-width="3"/><circle cx="150" cy="111" r="13" fill="#1597a8"/><circle cx="150" cy="111" r="7" fill="#08243f"/><circle cx="145" cy="104" r="5" fill="#fff"/></g><path d="M72 78q18-14 34-2M134 76q18-12 34 2" fill="none" stroke="#173057" stroke-width="6" stroke-linecap="round"/><ellipse cx="68" cy="138" rx="12" ry="8" fill="#f5906a" opacity=".65"/><ellipse cx="172" cy="138" rx="12" ry="8" fill="#f5906a" opacity=".65"/><path d="M92 137Q120 186 148 137Q120 148 92 137Z" fill="#7a2618"/><path d="M98 141Q120 150 142 141L139 146Q120 154 101 146Z" fill="#fff"/></g>"""
 
@@ -587,10 +963,10 @@ if not s.get("welcomed"):
 
 
 def guide(text):
-    st.markdown(f'<div class="guide"><img src="{PAISA}" width="84" alt="Paisa" style="flex:none"><div class="say"><b>Paisa says:</b> {text}</div></div>', unsafe_allow_html=True)
+    st.caption(text.replace("<u>", "").replace("</u>", "").replace("<b>", "**").replace("</b>", "**"))
 
 
-COLORS = ["#8b5cf6", "#6366f1", "#22d3ee", "#c084fc", "#38bdf8"]
+COLORS = [f"var(--c{i})" for i in range(1, 6)]
 left, right = st.columns([1.15, 1], gap="large")
 left.markdown(f'<span class="badge">AI-Powered Planning</span><div class="title">Spend Your <span>Creator Budget</span> Before You Regret It.</div><p class="sub">Say what you are launching and get a plan you can question, change and test. Planning as of {today:%d %B %Y}. Creator prices are simulated.</p>', unsafe_allow_html=True)
 current = pick("score", s.budget, s.excluded) if s.budget else None
@@ -609,9 +985,11 @@ for (name, value), color in zip(parts, COLORS):
     end = start + value / total * 100
     stops.append(f"{color} {start:.1f}% {end:.1f}%")
     start = end
-stops.append(f"#ffffff18 {start:.1f}% 100%")
+stops.append(f"#00000018 {start:.1f}% 100%")
 legend = "".join(f'<span><span style="color:{c}">&#9679;</span> {n}</span>' for (n, v), c in zip(parts, COLORS))
-right.markdown(f'<div class="glass"><b>{label}</b><div class="donut" style="background:conic-gradient({",".join(stops)})"><div><span>&#8377;{total:,.0f}<br><small>budget</small></span></div></div><div class="row" style="flex-wrap:wrap">{legend}</div><div class="row" style="margin-top:14px"><span>Estimated spend<b>&#8377;{spend:,.0f}</b></span><span>Remaining<b>&#8377;{total - spend:,.0f}</b></span></div><div class="row"><div class="chip">Typical views<b>{reach:,.0f}</b></div><div class="chip">Views per rupee<b>{per_rupee:.2f}</b></div><div class="chip">Budget used<b>{spend / total:.0%}</b></div></div></div>', unsafe_allow_html=True)
+if s.get("slices") != stops:  # a changed plan replays the animation
+    s.slices, s.sweep = list(stops), 1 - s.get("sweep", 1)
+right.markdown(f'<div class="glass"><b>{label}</b><div class="donut go{s.sweep}" style="--slices:conic-gradient({",".join(stops)})"><div><span>&#8377;{total:,.0f}<br><small>budget</small></span></div></div><div class="row" style="flex-wrap:wrap">{legend}</div><div class="row" style="margin-top:14px"><span>Estimated spend<b>&#8377;{spend:,.0f}</b></span><span>Remaining<b>&#8377;{total - spend:,.0f}</b></span></div><div class="row"><div class="chip">Typical views<b>{reach:,.0f}</b></div><div class="chip">Views per rupee<b>{per_rupee:.2f}</b></div><div class="chip">Budget used<b>{spend / total:.0%}</b></div></div></div>', unsafe_allow_html=True)
 
 
 def use_sample(text):
@@ -626,7 +1004,10 @@ def change_category():
 
 def submit():
     s.pending = s.goal.strip() or None
+    s.jump = s.get("jump", 0) + bool(s.pending)
     text = s.pending or ""
+    if text:  # newest first, no repeats, last 8
+        s.history = [text] + [h for h in s.get("history", []) if h != text][:7]
     # read the category from the goal; questions about a creator leave it alone
     if re.search(r"why|remove|drop|bring back|creator[ _]?\d", text, re.I):
         return
@@ -654,6 +1035,69 @@ def process(text, bar):
     bar.progress(0.85, "Updating your plan")
     act(brief, text)
     s.reply += note
+
+
+def run_again(text):
+    s.goal = text
+    submit()
+
+
+def clear_history():
+    s.history = []
+
+
+with st.container(key="side"):
+    st.markdown("**Recent searches**")
+    for i, old in enumerate(s.get("history", [])):
+        label = old if len(old) <= 46 else old[:45] + "\u2026"
+        st.button(label, key=f"hist_{i}", icon=":material/history:", help=old, on_click=run_again, args=(old,))
+    if s.get("history"):
+        st.button("Clear history", key="hist_clear", icon=":material/delete:", on_click=clear_history)
+    else:
+        st.caption("Your searches will appear here after you press Send. They are not saved after you leave.")
+    st.markdown('<hr><a href="#home" target="_self">Home</a><a href="#planner" target="_self">Budget Planner</a><a href="#about" target="_self">About</a>', unsafe_allow_html=True)
+
+
+def follow_up(kind, value=None):
+    if kind == "budget":
+        handle(f"{value} lakh")
+    elif kind == "why":
+        s.reply, s.last = why_not(value), value
+    elif kind == "remove":
+        s.excluded.append(value)
+        s.approved = s.reveal = False
+        s.reply = f"Removed {value} and planned again."
+    else:
+        name = s.excluded.pop()
+        s.approved = s.reveal = False
+        s.reply = f"Brought {name} back."
+    s.jump = s.get("jump", 0) + 1
+
+
+def summary():
+    plan = pick("score", s.budget, s.excluded)
+    if plan.empty:
+        return
+    flagged = int(plan.flag.sum())
+    top = plan.loc[plan.mid.idxmax()]
+    share = top.mid / max(plan.mid.sum(), 1)
+    if flagged:
+        risk = f"{flagged} creator(s) have an unusual like rate, so check them first."
+    else:
+        risk = f"{top.creator} carries {share:.0%} of the expected views."
+    st.markdown(f'<div class="glass" style="margin:0 0 14px"><b>Your plan:</b> {len(plan)} creators &middot; &#8377;{plan.price.sum():,.0f} of &#8377;{s.budget:,.0f} (simulated prices) &middot; about {plan.mid.sum():,.0f} views<br><span class="warn">Biggest risk: {risk}</span></div>', unsafe_allow_html=True)
+    lakh = 6 if s.budget != 600000 else 10
+    dearest = plan.loc[plan.price.idxmax()].creator
+    buttons = [(f"Try {lakh} lakh", ("budget", lakh)), (f"Remove costliest ({dearest})", ("remove", dearest))]
+    others = eligible(s.excluded)
+    others = others[~others.creator.isin(plan.creator)]
+    if len(others):
+        name = others.sort_values("subs", ascending=False).iloc[0].creator
+        buttons.append((f"Why not {name}?", ("why", name)))
+    if s.excluded:
+        buttons.append((f"Bring back {s.excluded[-1]}", ("restore",)))
+    for n, (col, (label, args)) in enumerate(zip(st.columns(len(buttons)), buttons)):
+        col.button(label, key=f"follow_{n}", on_click=follow_up, args=args, width="stretch")
 
 
 st.markdown('<div id="planner"></div>', unsafe_allow_html=True)
@@ -687,6 +1131,7 @@ with st.container(key="ask"):
 
 def quick(text):
     handle(text)
+    s.jump = s.get("jump", 0) + 1
 
 
 def changed():
@@ -713,10 +1158,11 @@ if number:
     else:
         st.info("I don't have that creator.")
 
+st.markdown(f'<div id="pp-result" data-n="{s.get("jump", 0)}" style="scroll-margin-top:150px"></div>', unsafe_allow_html=True)
 if s.reply:
     st.info(s.reply)
-    if s.budget:
-        mascot("happy", "Your plan is ready. Question it or change it any time.")
+if s.budget:
+    summary()
 if not s.budget:
     st.markdown('<div id="about" class="glass"><b>About</b><p class="sub">Predictions come from our CatBoost model (V6) trained on past YouTube videos; ranges come from its errors on later validation videos. Prices are simulated, and estimates can be wrong.</p></div>', unsafe_allow_html=True)
     st.stop()
@@ -778,7 +1224,7 @@ with tab_c:
     if st.button("Approve plan"):
         s.approved = True
     if s.approved:
-        mascot("success", "Plan approved! Now try the Time Machine.")
+        st.success("Plan approved! Now try the Time Machine.")
         if st.button("Time Machine: reveal what happened"):
             s.reveal = True
     if s.approved and s.reveal:
@@ -795,3 +1241,4 @@ with tab_c:
 
 
 st.markdown('<div id="about" class="glass"><b>About</b><p class="sub">Predictions come from our CatBoost model (V6) trained on past YouTube videos; ranges come from its errors on later validation videos. Prices are simulated, and estimates can be wrong.</p></div>', unsafe_allow_html=True)
+
